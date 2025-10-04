@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title></title>
+</head>
+
+<body>
+  
+</body>
+
+</html>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Photo to Sketch Animation</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Roboto:wght@400;700&display=swap');
+body {
+  margin: 0;
+  font-family: 'Roboto', sans-serif;
+  background: linear-gradient(135deg, #f093fb, #f5576c);
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  padding: 50px 20px;
+  color: #fff;
+  text-align: center;
+}
+h1 { font-size: 3em; margin-bottom: 20px; text-shadow: 2px 2px 5px rgba(0,0,0,0.3); }
+p { font-size: 1.2em; margin-bottom: 30px; text-shadow: 1px 1px 3px rgba(0,0,0,0.2); }
+input[type="file"] {
+  padding: 15px 25px;
+  border-radius: 30px;
+  border: none;
+  background-color: #fff;
+  color: #f5576c;
+  font-weight: bold;
+  cursor: pointer;
+  transition: all 0.3s ease;
+  box-shadow: 0 5px 15px rgba(0,0,0,0.2);
+}
+input[type="file"]:hover { transform: scale(1.05); box-shadow: 0 8px 20px rgba(0,0,0,0.3); }
+canvas { margin-top: 40px; border-radius: 15px; box-shadow: 0 10px 30px rgba(0,0,0,0.3); max-width: 90%; }
+canvas:hover { transform: scale(1.02); }
+footer { margin-top: 50px; font-size: 0.9em; opacity: 0.8; }
+</style>
+</head>
+<body>
+<h1>Photo to Sketch 🎨</h1>
+<p>Upload your photo and watch it transform into a beautiful pencil sketch!</p>
+<input type="file" id="upload" accept="image/*">
+<canvas id="canvas"></canvas>
+<footer>Made with ❤️ by Riya</footer>
+
+<script>
+const upload = document.getElementById('upload');
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+
+let finalData = null;
+let width, height;
+
+upload.addEventListener('change', (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+
+  const img = new Image();
+  img.onload = () => {
+    width = img.width;
+    height = img.height;
+    canvas.width = width;
+    canvas.height = height;
+    ctx.drawImage(img, 0, 0);
+    prepareSketch();
+  }
+  img.src = URL.createObjectURL(file);
+});
+
+function prepareSketch() {
+  const imgData = ctx.getImageData(0, 0, width, height);
+  const data = imgData.data;
+
+  // 1. Grayscale
+  for (let i = 0; i < data.length; i += 4) {
+    const gray = 0.3*data[i] + 0.59*data[i+1] + 0.11*data[i+2];
+    data[i] = data[i+1] = data[i+2] = gray;
+  }
+
+  // 2. Invert
+  const inverted = new Uint8ClampedArray(data.length);
+  for (let i = 0; i < data.length; i += 4) {
+    inverted[i] = 255 - data[i];
+    inverted[i+1] = 255 - data[i+1];
+    inverted[i+2] = 255 - data[i+2];
+    inverted[i+3] = 255;
+  }
+
+  // 3. Blur
+  const blurred = gaussianBlur(inverted, width, height, 5);
+
+  // 4. Color dodge
+  finalData = new Uint8ClampedArray(data.length);
+  for (let i = 0; i < data.length; i += 4) {
+    for (let j = 0; j < 3; j++) {
+      finalData[i+j] = Math.min(255, (data[i+j] << 8) / (255 - blurred[i+j] + 1));
+    }
+    finalData[i+3] = 255;
+  }
+
+  animateSketch();
+}
+
+function animateSketch() {
+  let y = 0;
+  function drawRow() {
+    if (y >= height) return;
+    const rowData = new Uint8ClampedArray(width*4);
+    for(let x=0;x<width;x++){
+      const idx=(y*width+x)*4;
+      rowData[x*4]=finalData[idx];
+      rowData[x*4+1]=finalData[idx+1];
+      rowData[x*4+2]=finalData[idx+2];
+      rowData[x*4+3]=255;
+    }
+    const rowImage = new ImageData(rowData,width,1);
+    ctx.putImageData(rowImage,0,y);
+    y++;
+    requestAnimationFrame(drawRow);
+  }
+  drawRow();
+}
+
+function gaussianBlur(data, width, height, radius) {
+  const output = new Uint8ClampedArray(data.length);
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      let r=0, g=0, b=0, count=0;
+      for (let dy=-radius; dy<=radius; dy++) {
+        for (let dx=-radius; dx<=radius; dx++) {
+          const nx=x+dx, ny=y+dy;
+          if(nx>=0 && nx<width && ny>=0 && ny<height){
+            const idx=(ny*width+nx)*4;
+            r+=data[idx]; g+=data[idx+1]; b+=data[idx+2]; count++;
+          }
+        }
+      }
+      const i=(y*width+x)*4;
+      output[i]=r/count; output[i+1]=g/count; output[i+2]=b/count; output[i+3]=255;
+    }
+  }
+  return output;
+}
+</script>
+</body>
+</html>
